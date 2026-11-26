@@ -5925,6 +5925,42 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   letter-spacing: .06em;
 }
 
+/* Tabular figures without right-alignment (for tiles and boxed readouts) */
+.tnum { font-variant-numeric: tabular-nums; }
+/* Scoped overrides: legacy `font:` shorthands in the ticket and chart reset
+   font-variant-numeric, so readouts there re-assert tabular figures. */
+.terminal-order-ticket .num,
+.terminal-order-ticket .tnum,
+.terminal-order-ticket .ba-price,
+.terminal-candle-panel .num,
+.terminal-candle-panel .tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Awaiting-feed states for the order ticket and chart */
+.ticket-state,
+.chart-state {
+  padding: 4px 8px;
+  color: #d6a64a;
+  border: 1px dashed #4a3d1f;
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: .08em;
+  text-align: center;
+}
+.chart-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 180px;
+  border-color: #1f302b;
+  color: #647771;
+}
+.execute-order-btn:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
 /* Metric tiles: tighter vertical rhythm */
 .blotter-account-summary .account-metric-box { padding: 6px 10px; }
 .blotter-account-summary .account-metric-box span {

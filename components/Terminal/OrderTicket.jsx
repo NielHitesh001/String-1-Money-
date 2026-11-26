@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { wsMarketManager } from "../../src/services/wsManager.js";
 import { routeOrderSubmission } from "../../src/services/orderRouting.js";
 import { liveGuardrails } from "../../src/services/liveExecutionGuardrails.js";
+import { fmtNum, fmtMoney, fmtPrice } from "./formatters.js";
 
 export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }) {
   const [symbol, setSymbol] = useState("EUR/USD");
@@ -14,14 +15,15 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
   const [executionMessage, setExecutionMessage] = useState(null);
   const [guardrailStatus, setGuardrailStatus] = useState(() => liveGuardrails.getStatus());
 
-  const [currentTick, setCurrentTick] = useState(() => wsMarketManager.getTicker(symbol) || { last: 1.0873, bid: 1.0872, ask: 1.0874, decimals: 4 });
+  // null means no live quote for this instrument; the ticket shows an awaiting state and disables submit.
+  const [currentTick, setCurrentTick] = useState(() => wsMarketManager.getTicker(symbol) || null);
+  const feedLive = currentTick !== null;
+  const dp = currentTick?.decimals ?? 4;
 
   useEffect(() => {
     const t = wsMarketManager.getTicker(symbol);
-    if (t) {
-      setCurrentTick(t);
-      setLimitPrice(t.last);
-    }
+    setCurrentTick(t || null);
+    if (t) setLimitPrice(t.last);
     const unsubscribe = wsMarketManager.subscribeSymbol(symbol, (tick) => {
       setCurrentTick(tick);
     });
@@ -30,13 +32,16 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
 
   const executionPrice = useMemo(() => {
     if (orderType === "LIMIT") return Number(limitPrice);
+    if (!currentTick) return NaN;
     return side === "BUY" ? currentTick.ask : currentTick.bid;
   }, [orderType, limitPrice, side, currentTick]);
 
   const units = useMemo(() => {
-    if (executionPrice <= 0) return 0;
+    if (!(executionPrice > 0)) return 0; // also covers NaN when no quote is live
     return Math.floor(amountUsd / executionPrice);
   }, [amountUsd, executionPrice]);
+
+  const canSubmit = feedLive && units > 0;
 
   const requiredMargin = useMemo(() => {
     return Math.round(amountUsd / leverage);
@@ -53,6 +58,7 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (!canSubmit) return;
 
     const orderPayload = {
       id: `ORD-${Date.now().toString().slice(-6)}`,
@@ -65,7 +71,7 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
       margin: requiredMargin,
       leverage,
       timestamp: new Date().toISOString(),
-      assetClass: currentTick.assetClass || "FX",
+      assetClass: currentTick?.assetClass || "FX",
       entryPrice: executionPrice,
     };
 
@@ -88,7 +94,7 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
 
     setExecutionMessage({
       status: "FILLED",
-      text: `✓ PAPER ACCEPTED: ${side} ${units.toLocaleString()} ${symbol} @ ${receipt.executionPrice.toFixed(currentTick.decimals || 4)} (Notional: $${(amountUsd / 1000).toFixed(0)}k @ ${leverage}x)`,
+      text: `✓ PAPER ACCEPTED: ${side} ${fmtNum(units, 0)} ${symbol} @ ${fmtPrice(receipt.executionPrice, dp)} (Notional: $${fmtNum(amountUsd / 1000, 0)}k @ ${leverage}x)`,
     });
 
     setTimeout(() => setExecutionMessage(null), 5000);
@@ -142,18 +148,21 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
         </div>
 
         {/* Live Bid / Ask Spread Display */}
-        <div className="bid-ask-box">
+        {!feedLive && (
+          <div className="ticket-state" role="status">AWAITING FEED · SUBMIT DISABLED</div>
+        )}
+        <div className="bid-ask-box tnum">
           <div className="bid-cell" onClick={() => setSide("SELL")}>
             <span className="ba-label">SELL / BID</span>
-            <strong className="ba-price">{currentTick.bid.toFixed(currentTick.decimals || 4)}</strong>
+            <strong className="ba-price num">{fmtPrice(currentTick?.bid, dp)}</strong>
           </div>
           <div className="spread-cell">
             <span>SPREAD</span>
-            <small>{((currentTick.ask - currentTick.bid) / (currentTick.pipSize || 0.0001)).toFixed(1)} PIPS</small>
+            <small className="num">{feedLive ? `${fmtNum((currentTick.ask - currentTick.bid) / (currentTick.pipSize || 0.0001), 1)} PIPS` : "— PIPS"}</small>
           </div>
           <div className="ask-cell" onClick={() => setSide("BUY")}>
             <span className="ba-label">BUY / ASK</span>
-            <strong className="ba-price">{currentTick.ask.toFixed(currentTick.decimals || 4)}</strong>
+            <strong className="ba-price num">{fmtPrice(currentTick?.ask, dp)}</strong>
           </div>
         </div>
 
@@ -200,7 +209,7 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
         <div className="form-row">
           <div className="label-with-val">
             <label>NOTIONAL VALUE (USD)</label>
-            <span>${(amountUsd / 1000).toLocaleString()}k</span>
+            <span className="num">${fmtNum(amountUsd / 1000, 0)}k</span>
           </div>
           <div className="amount-quick-pills">
             {[25000, 100000, 250000, 500000, 1000000].map((amt) => (
@@ -220,7 +229,7 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
         <div className="form-row">
           <div className="label-with-val">
             <label>LEVERAGE SIZING</label>
-            <span>{leverage}x</span>
+            <span className="num">{leverage}x</span>
           </div>
           <div className="leverage-pills">
             {[1, 2, 5, 10, 20].map((lev) => (
@@ -237,18 +246,18 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
         </div>
 
         {/* Pre-Trade Risk Summary */}
-        <div className="pre-trade-summary">
+        <div className="pre-trade-summary tnum">
           <div className="pt-row">
             <span>Required Margin:</span>
-            <strong>${requiredMargin.toLocaleString()} USD</strong>
+            <strong className="num">{fmtMoney(requiredMargin, 0)} USD</strong>
           </div>
           <div className="pt-row">
             <span>Calculated Units:</span>
-            <strong>{units.toLocaleString()}</strong>
+            <strong className="num">{fmtNum(units, 0)}</strong>
           </div>
           <div className="pt-row">
             <span>Est. Execution Price:</span>
-            <strong>{executionPrice.toFixed(currentTick.decimals || 4)}</strong>
+            <strong className="num">{fmtPrice(executionPrice, dp)}</strong>
           </div>
         </div>
 
@@ -256,8 +265,10 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
         <button
           type="submit"
           className={`execute-order-btn ${side.toLowerCase()}`}
+          disabled={!canSubmit}
+          title={feedLive ? undefined : "No live quote for this instrument"}
         >
-          SUBMIT PAPER {side} {symbol} (${(amountUsd / 1000).toFixed(0)}k @ {leverage}x)
+          SUBMIT PAPER {side} {symbol} (${fmtNum(amountUsd / 1000, 0)}k @ {leverage}x)
         </button>
 
         {executionMessage && (

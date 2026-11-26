@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { wsMarketManager } from "../../src/services/wsManager.js";
 import { attributeTradePnL } from "../../src/analytics/pnlAttribution.js";
+import { fmtNum, fmtMoney, fmtSignedMoney, fmtSignedPct, fmtPrice } from "./formatters.js";
 
 export const INITIAL_PORTFOLIO_POSITIONS = [
   {
@@ -115,8 +116,8 @@ export default function PortfolioBlotter({
     if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
   }, [selectedPositionId]);
 
-  const fmt2 = (n) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const signed = (n) => `${n >= 0 ? "+" : "-"}$${fmt2(Math.abs(n))}`;
+  // Price precision follows the instrument's ticker metadata, falling back to 4dp.
+  const decimalsFor = (symbol) => wsMarketManager.getTicker(symbol)?.decimals ?? 4;
 
   const exportTrades = (format) => {
     if (format === "json") {
@@ -158,24 +159,24 @@ export default function PortfolioBlotter({
       <div className="blotter-account-summary">
         <div className="account-metric-box main">
           <span>NET PORTFOLIO EQUITY</span>
-          <strong>${summary.totalEquity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <strong className="tnum">{fmtMoney(summary.totalEquity)}</strong>
         </div>
 
         <div className="account-metric-box">
           <span>TOTAL UNREALIZED PNL</span>
-          <strong className={summary.totalNetPnL >= 0 ? "pnl-pos" : "pnl-neg"}>
-            {summary.totalNetPnL >= 0 ? "+$" : "-$"}{Math.abs(summary.totalNetPnL).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <strong className={`tnum ${summary.totalNetPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>
+            {fmtSignedMoney(summary.totalNetPnL)}
           </strong>
         </div>
 
         <div className="account-metric-box">
           <span>ACCRUED CARRY</span>
-          <strong style={{ color: "#64dcb1" }}>+${summary.totalCarryPnL.toFixed(2)}</strong>
+          <strong className="tnum" style={{ color: "#64dcb1" }}>{fmtSignedMoney(summary.totalCarryPnL)}</strong>
         </div>
 
         <div className="account-metric-box">
           <span>MARGIN UTILIZATION</span>
-          <strong>{summary.marginUtilization}%</strong>
+          <strong className="tnum">{summary.marginUtilization}%</strong>
         </div>
 
         <div className="account-metric-box">
@@ -186,7 +187,7 @@ export default function PortfolioBlotter({
               <button onClick={() => exportTrades("csv")} className="blotter-export-btn" title="Export Journal as CSV">CSV</button>
             </div>
           </div>
-          <strong>${summary.freeMargin.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</strong>
+          <strong className="tnum">{fmtMoney(summary.freeMargin, 0)}</strong>
         </div>
       </div>
 
@@ -196,16 +197,16 @@ export default function PortfolioBlotter({
           <span className="detail-id">{selected.id}</span>
           <span className="detail-sym">{selected.symbol}</span>
           <span className="detail-cell">{selected.side} {selected.leverage}x</span>
-          <span className="detail-cell">ENTRY <b className="num">{selected.entryPrice}</b></span>
-          <span className="detail-cell">MARK <b className="num">{selected.currentPrice}</b></span>
-          <span className="detail-cell">NET <b className={`num ${selected.netPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>{signed(selected.netPnL)}</b></span>
+          <span className="detail-cell">ENTRY <b className="num">{fmtPrice(selected.entryPrice, decimalsFor(selected.symbol))}</b></span>
+          <span className="detail-cell">MARK <b className="num">{fmtPrice(selected.currentPrice, decimalsFor(selected.symbol))}</b></span>
+          <span className="detail-cell">NET <b className={`num ${selected.netPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>{fmtSignedMoney(selected.netPnL)}</b></span>
           {detailOpen && (
             <>
-              <span className="detail-cell">NOTIONAL <b className="num">${fmt2(selected.notional)}</b></span>
-              <span className="detail-cell">MARGIN <b className="num">${fmt2(selected.margin || 0)}</b></span>
-              <span className="detail-cell">SPOT <b className={`num ${selected.spotPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>{signed(selected.spotPnL)}</b></span>
-              <span className="detail-cell">CARRY <b className="num">${fmt2(selected.carryPnL)}</b></span>
-              <span className="detail-cell">FEE <b className="num">${fmt2(selected.feePaid || 0)}</b></span>
+              <span className="detail-cell">NOTIONAL <b className="num">{fmtMoney(selected.notional)}</b></span>
+              <span className="detail-cell">MARGIN <b className="num">{fmtMoney(selected.margin || 0)}</b></span>
+              <span className="detail-cell">SPOT <b className={`num ${selected.spotPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>{fmtSignedMoney(selected.spotPnL)}</b></span>
+              <span className="detail-cell">CARRY <b className="num">{fmtSignedMoney(selected.carryPnL)}</b></span>
+              <span className="detail-cell">FEE <b className="num">{fmtMoney(selected.feePaid || 0)}</b></span>
               <span className="detail-cell">OPENED <b>{selected.timestamp}</b></span>
             </>
           )}
@@ -251,22 +252,20 @@ export default function PortfolioBlotter({
                       {pos.side} {pos.leverage}x
                     </span>
                   </td>
-                  <td className="num">{pos.units.toLocaleString()}</td>
-                  <td className="num timestamp-cell">{pos.entryPrice}</td>
-                  <td className="num mark-cell">{pos.currentPrice}</td>
+                  <td className="num">{fmtNum(pos.units, 0)}</td>
+                  <td className="num timestamp-cell">{fmtPrice(pos.entryPrice, decimalsFor(pos.symbol))}</td>
+                  <td className="num mark-cell">{fmtPrice(pos.currentPrice, decimalsFor(pos.symbol))}</td>
                   <td className={`num ${pos.spotPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>
-                    {pos.spotPnL >= 0 ? "+$" : "-$"}{Math.abs(pos.spotPnL).toFixed(2)}
+                    {fmtSignedMoney(pos.spotPnL)}
                   </td>
-                  <td className="num carry-cell">
-                    +${pos.carryPnL.toFixed(2)}
-                  </td>
+                  <td className="num carry-cell">{fmtSignedMoney(pos.carryPnL)}</td>
                   <td className="num">
                     <span className={`pnl-badge ${isPos ? "pos" : "neg"}`}>
-                      {isPos ? "+" : ""}${pos.netPnL.toFixed(2)}
+                      {fmtSignedMoney(pos.netPnL)}
                     </span>
                   </td>
                   <td className={`num ${pos.returnOnMarginPct >= 0 ? "pnl-pos" : "pnl-neg"}`}>
-                    {pos.returnOnMarginPct >= 0 ? "+" : ""}{pos.returnOnMarginPct}%
+                    {fmtSignedPct(pos.returnOnMarginPct)}
                   </td>
                   <td>
                     <button

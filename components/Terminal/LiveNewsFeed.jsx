@@ -58,16 +58,18 @@ export default function LiveNewsFeed({ onFilterEntity }) {
       {/* News Stream List */}
       <div className="news-items-list">
         {filteredNews.map((item) => {
-          const isBullish = item.sentiment === "BULLISH";
-          const isBearish = item.sentiment === "BEARISH";
+          // newsService no longer supplies sentiment; default so the row still renders.
+          const sentiment = item.sentiment || "NEUTRAL";
+          const isBullish = sentiment === "BULLISH";
+          const isBearish = sentiment === "BEARISH";
           return (
             <article key={item.id} className="news-item-row">
               <div className="news-meta-top">
                 <span className="news-timestamp">{item.timestamp}</span>
                 <span className="news-source">{item.source}</span>
                 {item.breaking && <span className="breaking-tag">⚡ BREAKING</span>}
-                <span className={`sentiment-badge ${item.sentiment.toLowerCase()}`}>
-                  {isBullish ? "▲ " : isBearish ? "▼ " : "● "}{item.sentiment}
+                <span className={`sentiment-badge ${sentiment.toLowerCase()}`}>
+                  {isBullish ? "▲ " : isBearish ? "▼ " : "● "}{sentiment}
                 </span>
               </div>
 

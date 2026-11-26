@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { wsMarketManager } from "../../src/services/wsManager.js";
+import { fmtNum, fmtMoney, fmtSignedPct, fmtPrice } from "./formatters.js";
 
 const TIMEFRAME_CONFIG = {
   "1M": { count: 35, stepMs: 60 * 1000, label: "1-Minute" },
@@ -149,6 +150,9 @@ export default function RealTimeCandleChart({ symbol = "EUR/USD" }) {
   const priceChange = candles.length > 1 ? latestPrice - candles[0].open : 0;
   const priceChangePct = candles.length > 1 && candles[0].open > 0 ? (priceChange / candles[0].open) * 100 : 0;
   const isOverallUp = priceChange >= 0;
+  const dp = ticker.decimals || 2;
+  // No live tick for this instrument: show an explicit state rather than a fabricated price.
+  const hasFeed = wsMarketManager.getTicker(symbol) !== null;
 
   return (
     <div ref={containerRef} className="terminal-candle-panel" style={{ width: "100%", height: "300px", minHeight: "300px", maxHeight: "300px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
@@ -161,8 +165,8 @@ export default function RealTimeCandleChart({ symbol = "EUR/USD" }) {
             </span>
             <h3 style={{ margin: 0, fontSize: "14px", color: "#f0fdf4", display: "flex", alignItems: "center", gap: "6px" }}>
               {symbol}
-              <span style={{ fontSize: "12px", color: isOverallUp ? "#52d6aa" : "#ff5b6e" }}>
-                ${latestPrice.toFixed(ticker.decimals || 2)} ({isOverallUp ? "+" : ""}{priceChangePct.toFixed(2)}%)
+              <span className="num" style={{ fontSize: "12px", color: isOverallUp ? "#52d6aa" : "#ff5b6e" }}>
+                {hasFeed ? `${fmtMoney(latestPrice, dp)} (${fmtSignedPct(priceChangePct)})` : "AWAITING FEED"}
               </span>
             </h3>
           </div>
@@ -202,15 +206,15 @@ export default function RealTimeCandleChart({ symbol = "EUR/USD" }) {
       </div>
 
       {/* Hover OHLCV Status Strip */}
-      <div className="candle-hover-info" style={{ fontSize: "10px", background: "#060a08", padding: "3px 8px", borderRadius: "3px", marginBottom: "4px", display: "flex", gap: "12px", color: "#8da49c" }}>
+      <div className="candle-hover-info tnum" style={{ fontSize: "10px", background: "#060a08", padding: "3px 8px", borderRadius: "3px", marginBottom: "4px", display: "flex", gap: "12px", color: "#8da49c" }}>
         {hoveredCandle ? (
           <>
             <span>TIME: <b style={{ color: "#f0fdf4" }}>{hoveredCandle.time}</b></span>
-            <span>O: <b style={{ color: "#f0fdf4" }}>{hoveredCandle.open}</b></span>
-            <span>H: <b style={{ color: "#52d6aa" }}>{hoveredCandle.high}</b></span>
-            <span>L: <b style={{ color: "#ff5b6e" }}>{hoveredCandle.low}</b></span>
-            <span>C: <b style={{ color: "#f0fdf4" }}>{hoveredCandle.close}</b></span>
-            <span>VOL: <b style={{ color: "#76e2b5" }}>{(hoveredCandle.volume / 1000).toFixed(1)}k</b></span>
+            <span>O: <b style={{ color: "#f0fdf4" }}>{fmtPrice(hoveredCandle.open, dp)}</b></span>
+            <span>H: <b style={{ color: "#52d6aa" }}>{fmtPrice(hoveredCandle.high, dp)}</b></span>
+            <span>L: <b style={{ color: "#ff5b6e" }}>{fmtPrice(hoveredCandle.low, dp)}</b></span>
+            <span>C: <b style={{ color: "#f0fdf4" }}>{fmtPrice(hoveredCandle.close, dp)}</b></span>
+            <span>VOL: <b style={{ color: "#76e2b5" }}>{fmtNum(hoveredCandle.volume / 1000, 1)}k</b></span>
           </>
         ) : (
           <span>Hover over candles to inspect OHLCV parameters · Timeframe: {timeframe}</span>
@@ -219,6 +223,11 @@ export default function RealTimeCandleChart({ symbol = "EUR/USD" }) {
 
       {/* Responsive SVG Chart Canvas */}
       <div className="candle-svg-container" style={{ flex: 1, minHeight: "180px", position: "relative" }}>
+        {!hasFeed ? (
+          <div className="chart-state" role="status">
+            NO FEED FOR {symbol} · AWAITING MARKET DATA
+          </div>
+        ) : (
         <svg
           viewBox={`0 0 ${chartWidth} ${mainChartHeight + rsiHeight}`}
           className="candle-svg"
@@ -233,7 +242,7 @@ export default function RealTimeCandleChart({ symbol = "EUR/USD" }) {
               <g key={i}>
                 <line x1={padding.left} y1={y} x2={chartWidth - padding.right} y2={y} stroke="#13201a" strokeDasharray="2 3" />
                 <text x={chartWidth - padding.right + 6} y={y + 3} fill="#5d726c" fontSize="9" fontFamily="DM Mono">
-                  {price.toFixed(ticker.decimals || 2)}
+                  {fmtPrice(price, dp)}
                 </text>
               </g>
             );
@@ -328,6 +337,7 @@ export default function RealTimeCandleChart({ symbol = "EUR/USD" }) {
             </g>
           )}
         </svg>
+        )}
       </div>
     </div>
   );
