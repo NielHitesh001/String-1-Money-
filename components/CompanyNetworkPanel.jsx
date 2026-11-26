@@ -38,6 +38,8 @@ export default function CompanyNetworkPanel({ onAudit }) {
   const [relationship, setRelationship] = useState("");
   const [riskOnly, setRiskOnly] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [dataMode, setDataMode] = useState("live"); // "live" | "demo"
+  const [statusNote, setStatusNote] = useState("");
   const [error, setError] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
@@ -76,19 +78,24 @@ export default function CompanyNetworkPanel({ onAudit }) {
       }
       const payload = await response.json();
       setNetwork(payload);
+      setDataMode("live");
+      setStatusNote("");
+      setError("");
       centerIdRef.current = payload.center?.entity_id || entityId;
       setSelectedId(entityId);
       setSelectedLink(null);
       onAuditRef.current?.(`opened corporate network ${entityId}`);
-      setTimeout(() => graphRef.current?.zoomToFit(500, 70), 120);
+      setTimeout(() => graphRef.current?.zoomToFit(450, 75), 120);
     } catch (reason) {
       const demoPayload = getDemoCompanyNetwork(entityId, { depth, relationshipType: relationship });
       setNetwork(demoPayload);
+      setDataMode("demo");
+      setError("");
+      setStatusNote(reason instanceof Error ? reason.message : `CorpGraph offline (${CORPGRAPH_TARGET})`);
       centerIdRef.current = demoPayload.center.entity_id;
       setSelectedId(demoPayload.center.entity_id);
       setSelectedLink(null);
-      setError(`DEMO SEED · ${reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`}`);
-      setTimeout(() => graphRef.current?.zoomToFit(500, 70), 120);
+      setTimeout(() => graphRef.current?.zoomToFit(450, 75), 120);
     } finally {
       setLoading(false);
     }
@@ -108,6 +115,8 @@ export default function CompanyNetworkPanel({ onAudit }) {
         }
         const payload = await response.json();
         setResults(payload);
+        setDataMode("live");
+        setStatusNote("");
         setError("");
         if (!hasAutoOpenedRef.current && payload[0]) {
           hasAutoOpenedRef.current = true;
@@ -117,8 +126,10 @@ export default function CompanyNetworkPanel({ onAudit }) {
         if (reason?.name !== "AbortError") {
           const demoResults = searchDemoCompanies(query);
           setResults(demoResults);
+          setDataMode("demo");
+          setError("");
           const message = reason instanceof Error ? reason.message : "Search unavailable";
-          setError(`DEMO SEED · ${message.includes("CorpGraph API") ? message : `CorpGraph API not running at ${CORPGRAPH_TARGET} (${message})`}`);
+          setStatusNote(message.includes("CorpGraph API") ? message : `CorpGraph offline at ${CORPGRAPH_TARGET}`);
           if (!hasAutoOpenedRef.current && demoResults[0]) {
             hasAutoOpenedRef.current = true;
             openCompany(demoResults[0].entity_id);
@@ -151,7 +162,9 @@ export default function CompanyNetworkPanel({ onAudit }) {
       setMasterCompanies(await response.json());
     } catch (reason) {
       setMasterCompanies(DEMO_COMPANIES);
-      setError(`DEMO SEED · ${reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`}`);
+      setDataMode("demo");
+      setError("");
+      setStatusNote(reason instanceof Error ? reason.message : `CorpGraph offline at ${CORPGRAPH_TARGET}`);
     } finally {
       setMasterLoading(false);
     }
@@ -189,7 +202,7 @@ export default function CompanyNetworkPanel({ onAudit }) {
       nodes.forEach((node, index) => {
         if (level === 0) positioned.push({ ...node, fx: 0, fy: 0 });
         else {
-          const radius = 185 + (level - 1) * 155 + Math.max(0, nodes.length - 18) * 3;
+          const radius = 215 + (level - 1) * 175 + Math.max(0, nodes.length - 12) * 5;
           const angle = (Math.PI * 2 * index) / nodes.length - Math.PI / 2;
           positioned.push({ ...node, fx: Math.cos(angle) * radius, fy: Math.sin(angle) * radius });
         }
@@ -204,9 +217,9 @@ export default function CompanyNetworkPanel({ onAudit }) {
   useEffect(() => {
     const graph = graphRef.current;
     if (!graph) return;
-    graph.d3Force("charge")?.strength(-30);
-    graph.d3Force("link")?.distance(120);
-    graph.d3Force("collision", forceCollide(22));
+    graph.d3Force("charge")?.strength(-80);
+    graph.d3Force("link")?.distance(150);
+    graph.d3Force("collision", forceCollide(36));
     graph.d3ReheatSimulation();
   }, [graphData]);
 
@@ -254,14 +267,22 @@ export default function CompanyNetworkPanel({ onAudit }) {
       <div className="company-network-body">
         <div ref={stageRef} className="company-network-stage">
           {loading && <div className="company-network-loading">QUERYING CORPORATE GRAPH…</div>}
-          {error && (
+          {!network && error && (
             <div className="company-network-error" role="status">
               <strong>{error}</strong>
-              {!network && (
-                <div style={{ marginTop: "4px", opacity: 0.85 }}>
-                  Start the CorpGraph service with <code>npm run dev:corpgraph</code> (or set <code>VITE_CORPGRAPH_URL</code>).
-                </div>
-              )}
+              <div style={{ marginTop: "4px", opacity: 0.85 }}>
+                Start the CorpGraph service with <code>npm run dev:corpgraph</code> (or set <code>VITE_CORPGRAPH_URL</code>).
+              </div>
+            </div>
+          )}
+          {network && dataMode === "demo" && (
+            <div
+              className="company-network-status-pill"
+              role="status"
+              title={statusNote || `CorpGraph API offline at ${CORPGRAPH_TARGET}. Start with npm run dev:corpgraph.`}
+            >
+              <span className="status-dot-amber" />
+              <span>DEMO SEED · CorpGraph offline ({CORPGRAPH_TARGET.replace(/^https?:\/\//, "")})</span>
             </div>
           )}
           <ForceGraph2D
@@ -269,14 +290,33 @@ export default function CompanyNetworkPanel({ onAudit }) {
             width={dimensions.width}
             height={dimensions.height}
             graphData={graphData}
-            backgroundColor="#000000"
+            backgroundColor="#020404"
             cooldownTicks={100}
             d3AlphaDecay={0.055}
             d3VelocityDecay={0.55}
-            linkColor={(link) => selectedLink?.id === link.id ? "#ffffff" : linkColors[link.type] || "rgba(90,130,120,.55)"}
-            linkWidth={(link) => selectedLink?.id === link.id ? 3 : 1.25}
-            linkDirectionalArrowLength={4}
-            linkDirectionalArrowRelPos={0.88}
+            linkColor={(link) => {
+              const sId = link.source?.id || link.source;
+              const tId = link.target?.id || link.target;
+              if (selectedLink?.id === link.id) return "#ffffff";
+              if (selectedId && (sId === selectedId || tId === selectedId)) return linkColors[link.type] || "#64dcb1";
+              return linkColors[link.type] || "rgba(90,130,120,.55)";
+            }}
+            linkWidth={(link) => {
+              const sId = link.source?.id || link.source;
+              const tId = link.target?.id || link.target;
+              if (selectedLink?.id === link.id) return 3;
+              if (selectedId && (sId === selectedId || tId === selectedId)) return 2;
+              return 1.25;
+            }}
+            linkDirectionalParticles={(link) => {
+              const sId = link.source?.id || link.source;
+              const tId = link.target?.id || link.target;
+              return selectedLink?.id === link.id || (selectedId && (sId === selectedId || tId === selectedId)) ? 2 : 0;
+            }}
+            linkDirectionalParticleWidth={2.2}
+            linkDirectionalParticleSpeed={0.005}
+            linkDirectionalArrowLength={4.5}
+            linkDirectionalArrowRelPos={0.86}
             onNodeClick={(node) => { setSelectedId(node.id); setSelectedLink(null); }}
             onNodeHover={(node) => setHoveredId(node?.id || null)}
             onLinkClick={(link) => { setSelectedLink(link); setSelectedId(null); }}
@@ -284,14 +324,47 @@ export default function CompanyNetworkPanel({ onAudit }) {
             nodeCanvasObject={(node, context, scale) => {
               const selected = node.id === selectedId;
               const center = node.id === network?.center?.entity_id;
-              const radius = center ? 10 : node.category === "Person" ? 6 : 7;
-              if (selected || center) { context.beginPath(); context.arc(node.x, node.y, radius + 5, 0, Math.PI * 2); context.fillStyle = "rgba(67,215,173,.18)"; context.fill(); }
-              context.beginPath(); context.arc(node.x, node.y, radius, 0, Math.PI * 2); context.fillStyle = nodeColors[node.category] || "#43d7ad"; context.fill(); context.lineWidth = selected ? 2.5 : 1; context.strokeStyle = selected ? "#fff" : "#08110e"; context.stroke();
-              if (scale > 2.2 || selected || center || node.id === hoveredId) { const label = node.label.length > 24 ? `${node.label.slice(0, 22)}…` : node.label; context.font = `${selected || center ? 600 : 500} ${Math.max(9 / scale, 7)}px "DM Mono"`; context.textAlign = "center"; context.fillStyle = selected || center ? "#f3fbf8" : "#8da39b"; context.fillText(label, node.x, node.y + radius + 11 / scale); }
+              const hovered = node.id === hoveredId;
+              const radius = center ? 11.5 : node.category === "Person" ? 6.5 : 7.5;
+              const nodeColor = nodeColors[node.category] || "#43d7ad";
+
+              if (selected || center || hovered) {
+                context.beginPath();
+                context.arc(node.x, node.y, radius + 6, 0, Math.PI * 2);
+                context.fillStyle = center ? "rgba(67,215,173,.16)" : "rgba(57,189,248,.16)";
+                context.fill();
+              }
+
+              context.beginPath();
+              context.arc(node.x, node.y, radius, 0, Math.PI * 2);
+              context.fillStyle = nodeColor;
+              context.fill();
+              context.lineWidth = selected || center ? 2.2 : 1.2;
+              context.strokeStyle = selected ? "#ffffff" : "#07100d";
+              context.stroke();
+
+              // Always render clean pill labels for focal + visible nodes when zoomed reasonably
+              if (scale > 0.55 || selected || center || hovered) {
+                const rawLabel = node.label || node.id;
+                const label = rawLabel.length > 22 ? `${rawLabel.slice(0, 20)}…` : rawLabel;
+                const fontSize = Math.max((center ? 11 : 9.5) / Math.max(scale, 0.75), 8);
+                context.font = `${selected || center ? 600 : 500} ${fontSize}px "DM Mono", monospace`;
+                const textW = context.measureText(label).width;
+                const padX = 5 / Math.max(scale, 0.8);
+                const boxH = fontSize + 4 / Math.max(scale, 0.8);
+                const labelY = node.y + radius + 5 / Math.max(scale, 0.8);
+
+                context.fillStyle = "rgba(4, 8, 7, 0.84)";
+                context.fillRect(node.x - textW / 2 - padX, labelY - 1, textW + padX * 2, boxH);
+                context.textAlign = "center";
+                context.textBaseline = "top";
+                context.fillStyle = selected || center ? "#f3fbf8" : "#b8ccc5";
+                context.fillText(label, node.x, labelY + 1);
+              }
             }}
           />
           {hoveredId && <div className="company-hover-readout">{graphData.nodes.find((node) => node.id === hoveredId)?.label}</div>}
-          <div className="company-network-legend">{Object.entries(nodeColors).map(([type, color]) => <span key={type}><i style={{ background: color }} />{readable(type)}</span>)}<em>Click nodes and links to inspect</em></div>
+          <div className="company-network-legend">{Object.entries(nodeColors).map(([type, color]) => <span key={type}><i style={{ background: color }} />{readable(type)}</span>)}<em>Click node or edge to inspect</em></div>
         </div>
 
         <aside className="company-network-inspector">
