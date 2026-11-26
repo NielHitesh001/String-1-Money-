@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { wsMarketManager } from "../../src/services/wsManager.js";
 import { attributeTradePnL } from "../../src/analytics/pnlAttribution.js";
 
@@ -51,7 +51,11 @@ export default function PortfolioBlotter({
   positions = INITIAL_PORTFOLIO_POSITIONS,
   onClosePosition,
   accountBalance = 1000000,
+  selectedPositionId = null,
+  detailOpen = false,
+  onSelectPosition,
 }) {
+  const wrapRef = useRef(null);
   const [livePrices, setLivePrices] = useState(() => {
     const map = {};
     wsMarketManager.getAllTickers().forEach((t) => {
@@ -101,6 +105,18 @@ export default function PortfolioBlotter({
       freeMargin: totalEquity - totalMargin,
     };
   }, [analyzedPositions, accountBalance]);
+
+  const selected = analyzedPositions.find((p) => p.id === selectedPositionId) || null;
+
+  // Keep the keyboard-selected row visible inside the scrolling table.
+  useEffect(() => {
+    if (!selectedPositionId || !wrapRef.current) return;
+    const row = wrapRef.current.querySelector(`[data-pos-id="${CSS.escape(selectedPositionId)}"]`);
+    if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+  }, [selectedPositionId]);
+
+  const fmt2 = (n) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const signed = (n) => `${n >= 0 ? "+" : "-"}$${fmt2(Math.abs(n))}`;
 
   const exportTrades = (format) => {
     if (format === "json") {
@@ -174,21 +190,44 @@ export default function PortfolioBlotter({
         </div>
       </div>
 
+      {/* Selected position detail: one line, expands on Enter */}
+      {selected && (
+        <div className={`blotter-detail ${detailOpen ? "expanded" : ""}`} role="region" aria-label="Selected position detail">
+          <span className="detail-id">{selected.id}</span>
+          <span className="detail-sym">{selected.symbol}</span>
+          <span className="detail-cell">{selected.side} {selected.leverage}x</span>
+          <span className="detail-cell">ENTRY <b className="num">{selected.entryPrice}</b></span>
+          <span className="detail-cell">MARK <b className="num">{selected.currentPrice}</b></span>
+          <span className="detail-cell">NET <b className={`num ${selected.netPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>{signed(selected.netPnL)}</b></span>
+          {detailOpen && (
+            <>
+              <span className="detail-cell">NOTIONAL <b className="num">${fmt2(selected.notional)}</b></span>
+              <span className="detail-cell">MARGIN <b className="num">${fmt2(selected.margin || 0)}</b></span>
+              <span className="detail-cell">SPOT <b className={`num ${selected.spotPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>{signed(selected.spotPnL)}</b></span>
+              <span className="detail-cell">CARRY <b className="num">${fmt2(selected.carryPnL)}</b></span>
+              <span className="detail-cell">FEE <b className="num">${fmt2(selected.feePaid || 0)}</b></span>
+              <span className="detail-cell">OPENED <b>{selected.timestamp}</b></span>
+            </>
+          )}
+          <span className="detail-hint">{detailOpen ? "ESC CLOSE" : "↵ INSPECT"}</span>
+        </div>
+      )}
+
       {/* Positions Table */}
-      <div className="blotter-table-wrap">
+      <div className="blotter-table-wrap" ref={wrapRef}>
         <table className="bloomberg-table blotter-grid">
           <thead>
             <tr>
               <th>POSITION ID</th>
               <th>SYMBOL</th>
               <th>SIDE</th>
-              <th>UNITS</th>
-              <th>ENTRY PRICE</th>
-              <th>MARK PRICE</th>
-              <th>SPOT P&L ($)</th>
-              <th>CARRY ($)</th>
-              <th>NET P&L (USD)</th>
-              <th>RETURN ON MARGIN</th>
+              <th className="num">UNITS</th>
+              <th className="num">ENTRY PRICE</th>
+              <th className="num">MARK PRICE</th>
+              <th className="num">SPOT P&L ($)</th>
+              <th className="num">CARRY ($)</th>
+              <th className="num">NET P&L (USD)</th>
+              <th className="num">RETURN ON MARGIN</th>
               <th>ACTION</th>
             </tr>
           </thead>
@@ -196,7 +235,13 @@ export default function PortfolioBlotter({
             {analyzedPositions.map((pos) => {
               const isPos = pos.netPnL >= 0;
               return (
-                <tr key={pos.id} className="blotter-row">
+                <tr
+                  key={pos.id}
+                  className={`blotter-row ${pos.id === selectedPositionId ? "is-selected" : ""}`}
+                  data-pos-id={pos.id}
+                  aria-selected={pos.id === selectedPositionId}
+                  onClick={() => onSelectPosition && onSelectPosition(pos.id)}
+                >
                   <td className="tx-id-cell">{pos.id}</td>
                   <td>
                     <strong style={{ color: "#38bdf8" }}>{pos.symbol}</strong>
@@ -206,27 +251,30 @@ export default function PortfolioBlotter({
                       {pos.side} {pos.leverage}x
                     </span>
                   </td>
-                  <td>{pos.units.toLocaleString()}</td>
-                  <td className="timestamp-cell">{pos.entryPrice}</td>
-                  <td style={{ color: "#f0fdf4", fontWeight: "600" }}>{pos.currentPrice}</td>
-                  <td className={pos.spotPnL >= 0 ? "pnl-pos" : "pnl-neg"}>
+                  <td className="num">{pos.units.toLocaleString()}</td>
+                  <td className="num timestamp-cell">{pos.entryPrice}</td>
+                  <td className="num mark-cell">{pos.currentPrice}</td>
+                  <td className={`num ${pos.spotPnL >= 0 ? "pnl-pos" : "pnl-neg"}`}>
                     {pos.spotPnL >= 0 ? "+$" : "-$"}{Math.abs(pos.spotPnL).toFixed(2)}
                   </td>
-                  <td style={{ color: "#64dcb1" }}>
+                  <td className="num carry-cell">
                     +${pos.carryPnL.toFixed(2)}
                   </td>
-                  <td>
+                  <td className="num">
                     <span className={`pnl-badge ${isPos ? "pos" : "neg"}`}>
                       {isPos ? "+" : ""}${pos.netPnL.toFixed(2)}
                     </span>
                   </td>
-                  <td className={pos.returnOnMarginPct >= 0 ? "pnl-pos" : "pnl-neg"}>
+                  <td className={`num ${pos.returnOnMarginPct >= 0 ? "pnl-pos" : "pnl-neg"}`}>
                     {pos.returnOnMarginPct >= 0 ? "+" : ""}{pos.returnOnMarginPct}%
                   </td>
                   <td>
                     <button
                       className="close-pos-btn"
-                      onClick={() => onClosePosition && onClosePosition(pos.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (onClosePosition) onClosePosition(pos.id);
+                      }}
                       title="Close Position at Market Price"
                     >
                       Close [×]
@@ -237,8 +285,8 @@ export default function PortfolioBlotter({
             })}
             {analyzedPositions.length === 0 && (
               <tr>
-                <td colSpan="11" style={{ textAlign: "center", padding: "20px", color: "#647771" }}>
-                  No open positions. Use the Order Ticket to execute simulated trades.
+                <td colSpan="11" className="blotter-empty">
+                  NO OPEN POSITIONS — EXECUTE A PAPER ORDER FROM THE TICKET
                 </td>
               </tr>
             )}

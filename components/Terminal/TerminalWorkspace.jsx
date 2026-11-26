@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import RealTimeCandleChart from "./RealTimeCandleChart.jsx";
 import OrderTicket from "./OrderTicket.jsx";
 import PortfolioBlotter, { INITIAL_PORTFOLIO_POSITIONS } from "./PortfolioBlotter.jsx";
@@ -8,11 +8,15 @@ import LiveNewsFeed from "./LiveNewsFeed.jsx";
 import InstitutionalEntityBrowser from "./InstitutionalEntityBrowser.jsx";
 import StrategyIDETab from "./StrategyIDETab.jsx";
 
-export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, externalSymbol, focusedDossier }) {
+const KEY_HINT = "J/K MOVE · ↵ INSPECT · ESC CLEAR";
+
+export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, externalSymbol, focusedDossier, apiOnline = null, onRetryApi }) {
   const [deskLayout, setDeskLayout] = useState("trading"); // "trading" | "risk" | "news" | "graph" | "ide"
   const [selectedSymbol, setSelectedSymbol] = useState(externalSymbol || "EUR/USD");
   const [positions, setPositions] = useState(INITIAL_PORTFOLIO_POSITIONS);
   const [accountBalance, setAccountBalance] = useState(1000000);
+  const [selectedPositionId, setSelectedPositionId] = useState(null);
+  const [detailOpen, setDetailOpen] = useState(false);
 
   // Sync external symbol if changed via Super Search
   React.useEffect(() => {
@@ -42,7 +46,65 @@ export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, exte
 
   const handleClosePosition = (positionId) => {
     setPositions((prev) => prev.filter((p) => p.id !== positionId));
+    if (positionId === selectedPositionId) {
+      setSelectedPositionId(null);
+      setDetailOpen(false);
+    }
   };
+
+  // Selecting a position also points the chart and detail panel at its instrument.
+  const selectPosition = (positionId) => {
+    const pos = positions.find((p) => p.id === positionId);
+    setSelectedPositionId(positionId);
+    if (pos) setSelectedSymbol(pos.symbol);
+  };
+
+  // Keyboard navigation for the positions blotter. Inert while typing, inside
+  // dialogs, or with modifier keys, so Cmd+K and form inputs keep their behavior.
+  useEffect(() => {
+    if (deskLayout !== "trading") return undefined;
+    const onKey = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+
+      const isDown = e.key === "ArrowDown" || e.key === "j";
+      const isUp = e.key === "ArrowUp" || e.key === "k";
+      const isEnter = e.key === "Enter" && !(t && (t.tagName === "BUTTON" || t.tagName === "A"));
+      const isEsc = e.key === "Escape";
+      if (!isDown && !isUp && !isEnter && !isEsc) return;
+
+      const index = positions.findIndex((p) => p.id === selectedPositionId);
+      if (isDown || isUp) {
+        if (positions.length === 0) return;
+        e.preventDefault();
+        let next;
+        if (index < 0) next = isDown ? 0 : positions.length - 1;
+        else next = Math.min(positions.length - 1, Math.max(0, index + (isDown ? 1 : -1)));
+        selectPosition(positions[next].id);
+      } else if (isEnter) {
+        if (index < 0) return;
+        e.preventDefault();
+        setDetailOpen((open) => !open);
+      } else if (isEsc) {
+        if (detailOpen) {
+          e.preventDefault();
+          setDetailOpen(false);
+        } else if (selectedPositionId) {
+          e.preventDefault();
+          setSelectedPositionId(null);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // selectPosition only reads `positions`, which is already a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deskLayout, positions, selectedPositionId, detailOpen]);
+
+  const apiLabel = apiOnline === null ? "CHECKING…" : apiOnline ? "ONLINE :8766" : "OFFLINE :8766";
+  const apiClass = apiOnline === null ? "dim" : apiOnline ? "ok" : "bad";
 
   return (
     <section className="terminal-workspace-container">
@@ -82,8 +144,14 @@ export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, exte
         </div>
 
         <div className="workspace-status-strip">
-          <span>ACTIVE DESK: <b>{deskLayout.toUpperCase()}</b></span>
-          <span>DATA STATUS: <b style={{ color: "#64dcb1" }}>CONNECTED (280ms)</b></span>
+          <span>DESK: <b>{deskLayout.toUpperCase()}</b></span>
+          <span>API: <b className={`status-${apiClass}`}>{apiLabel}</b>
+            {apiOnline === false && onRetryApi && (
+              <button type="button" className="status-retry" onClick={onRetryApi}>RETRY</button>
+            )}
+          </span>
+          <span>FEED: <b>LOCAL SIM</b></span>
+          <span className="kbd-hint">{KEY_HINT}</span>
         </div>
       </div>
 
@@ -109,6 +177,9 @@ export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, exte
               positions={positions}
               onClosePosition={handleClosePosition}
               accountBalance={accountBalance}
+              selectedPositionId={selectedPositionId}
+              detailOpen={detailOpen}
+              onSelectPosition={selectPosition}
             />
           </div>
         </div>

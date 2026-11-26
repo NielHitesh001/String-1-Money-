@@ -36,6 +36,7 @@ export default function LiveTickerRibbon({ onSelectSymbol }) {
         <b>MARKET DATA</b>
       </div>
 
+      {tickers.length === 0 && <span className="ticker-state">AWAITING FEED…</span>}
       <div className="ticker-marquee-track">
         {tickers.concat(tickers).map((ticker, index) => {
           const isFlashing = recentUpdates[ticker.symbol];

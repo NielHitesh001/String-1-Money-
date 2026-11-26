@@ -70,7 +70,7 @@ export default function FinancialIntelligencePlatform() {
   const [investigationViewMode, setInvestigationViewMode] = useState("graph"); // "graph" | "blotter"
   const [relationshipWorkspace, setRelationshipWorkspace] = useState("flows"); // "flows" | "companies"
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [serverOnline, setServerOnline] = useState(false);
+  const [serverOnline, setServerOnline] = useState(null); // null = checking, true/false = resolved
   const [focusedSymbol, setFocusedSymbol] = useState("EUR/USD");
   const [focusedEntityDossier, setFocusedEntityDossier] = useState(null);
 
@@ -125,6 +125,18 @@ export default function FinancialIntelligencePlatform() {
   const recordAudit = (event) => {
     setAudit((events) => [`09:49 — ${event}`, ...events]);
     logAuditEventApi(event);
+  };
+
+  const retryServerHealth = () => {
+    setServerOnline(null);
+    checkServerHealth().then((isHealthy) => {
+      setServerOnline(isHealthy);
+      if (isHealthy) {
+        fetchCasesApi(caseItems).then((remoteCases) => {
+          if (Array.isArray(remoteCases) && remoteCases.length > 0) setCaseItems(remoteCases);
+        });
+      }
+    });
   };
 
   useEffect(() => {
@@ -584,6 +596,8 @@ export default function FinancialIntelligencePlatform() {
       {/* VIEW 0: MARKET INTELLIGENCE WORKSPACE */}
       {activeTab === "terminal" && (
         <TerminalWorkspace
+          apiOnline={serverOnline}
+          onRetryApi={retryServerHealth}
           externalSymbol={focusedSymbol}
           focusedDossier={focusedEntityDossier}
           onSelectSymbol={(sym) => setFocusedSymbol(sym)}
