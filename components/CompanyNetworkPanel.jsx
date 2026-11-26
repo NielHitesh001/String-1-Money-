@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { forceCollide } from "d3-force";
 import ForceGraph2D from "react-force-graph-2d";
+import { DEMO_COMPANIES, getDemoCompanyNetwork, searchDemoCompanies } from "../data/corpGraphDemo.js";
 
 const API_ROOT = "/corpgraph/api";
 const CORPGRAPH_TARGET = import.meta.env.VITE_CORPGRAPH_URL || "http://127.0.0.1:8080";
@@ -81,7 +82,13 @@ export default function CompanyNetworkPanel({ onAudit }) {
       onAuditRef.current?.(`opened corporate network ${entityId}`);
       setTimeout(() => graphRef.current?.zoomToFit(500, 70), 120);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`);
+      const demoPayload = getDemoCompanyNetwork(entityId, { depth, relationshipType: relationship });
+      setNetwork(demoPayload);
+      centerIdRef.current = demoPayload.center.entity_id;
+      setSelectedId(demoPayload.center.entity_id);
+      setSelectedLink(null);
+      setError(`DEMO SEED · ${reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`}`);
+      setTimeout(() => graphRef.current?.zoomToFit(500, 70), 120);
     } finally {
       setLoading(false);
     }
@@ -108,8 +115,14 @@ export default function CompanyNetworkPanel({ onAudit }) {
         }
       } catch (reason) {
         if (reason?.name !== "AbortError") {
+          const demoResults = searchDemoCompanies(query);
+          setResults(demoResults);
           const message = reason instanceof Error ? reason.message : "Search unavailable";
-          setError(message.includes("CorpGraph API") ? message : `CorpGraph API not running at ${CORPGRAPH_TARGET} (${message})`);
+          setError(`DEMO SEED · ${message.includes("CorpGraph API") ? message : `CorpGraph API not running at ${CORPGRAPH_TARGET} (${message})`}`);
+          if (!hasAutoOpenedRef.current && demoResults[0]) {
+            hasAutoOpenedRef.current = true;
+            openCompany(demoResults[0].entity_id);
+          }
         }
       }
     }, 220);
@@ -137,7 +150,8 @@ export default function CompanyNetworkPanel({ onAudit }) {
       }
       setMasterCompanies(await response.json());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`);
+      setMasterCompanies(DEMO_COMPANIES);
+      setError(`DEMO SEED · ${reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`}`);
     } finally {
       setMasterLoading(false);
     }

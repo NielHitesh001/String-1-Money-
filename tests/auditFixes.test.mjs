@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { INITIAL_NEWS_ITEMS, normalizeNewsItem, normalizeNewsItems } from "../src/services/newsService.js";
 import { BLOOMBERG_COMMANDS, resolveBloombergCommandRoute } from "../src/services/bloombergCommands.js";
 import { resolveEntityDossier } from "../src/services/superSearchService.js";
+import { DEMO_COMPANIES, getDemoCompanyNetwork, searchDemoCompanies } from "../data/corpGraphDemo.js";
 
 test("newsService normalizes INITIAL_NEWS_ITEMS and arbitrary shapes with non-null sentiment", () => {
   assert.ok(INITIAL_NEWS_ITEMS.length > 0);
@@ -47,4 +48,14 @@ test("SuperSearch does not fall back to SPY price for BLK or unknown tickers", (
   assert.equal(spy.symbol, "SPY");
   assert.equal(typeof spy.market.price, "number");
   assert.equal(spy.market.unavailable, false);
+});
+
+test("corpGraphDemo provides searchable corporate graph fallback when CorpGraph API is offline", () => {
+  assert.ok(DEMO_COMPANIES.length >= 10);
+  const appleMatches = searchDemoCompanies("Apple");
+  assert.equal(appleMatches[0].entity_id, "CORP-AAPL");
+  const graph = getDemoCompanyNetwork("CORP-AAPL", { depth: 2 });
+  assert.equal(graph.center.entity_id, "CORP-AAPL");
+  assert.ok(graph.nodes.length >= 4);
+  assert.ok(graph.links.length >= 3);
 });
