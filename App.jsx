@@ -14,7 +14,8 @@ import TerminalWorkspace from "./components/Terminal/TerminalWorkspace.jsx";
 import SuperSearchBar from "./components/Terminal/SuperSearchBar.jsx";
 import { cases as initialCases, entities as initialEntities, transactions as initialTransactions } from "./data/intelligenceMock";
 import { findBidirectionalPath, findDirectedPath, parseCsv } from "./lib/investigationUtils.mjs";
-import { addCaseNoteApi, checkServerHealth, fetchCasesApi, logAuditEventApi, syncCaseApi } from "./src/services/apiClient.js";
+import { addCaseNoteApi, checkServerHealth, fetchAuditEventsApi, fetchCasesApi, logAuditEventApi, syncCaseApi } from "./src/services/apiClient.js";
+import { resolveBloombergCommandRoute } from "./src/services/bloombergCommands.js";
 import "./styles.css";
 
 const formats = { entity: "Entity", transaction: "Transaction" };
@@ -53,10 +54,15 @@ function loadSavedViews() {
 
 export default function FinancialIntelligencePlatform() {
   const [activeTab, setActiveTab] = useState("terminal"); // "terminal" | "liquidity" | "investigate"
+  const [terminalDeskLayout, setTerminalDeskLayout] = useState("trading"); // "trading" | "risk" | "news" | "graph" | "ide"
   const [liquiditySubView, setLiquiditySubView] = useState("macro"); // "macro" | "rails" | "centralbanks" | "converter" | "network"
   const [investigationViewMode, setInvestigationViewMode] = useState("graph"); // "graph" | "blotter"
   const [relationshipWorkspace, setRelationshipWorkspace] = useState("companies"); // "companies" | "flows"
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [allCasesOpen, setAllCasesOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState("");
   const [serverOnline, setServerOnline] = useState(false);
   const [focusedSymbol, setFocusedSymbol] = useState("EUR/USD");
   const [focusedEntityDossier, setFocusedEntityDossier] = useState(null);
@@ -95,8 +101,31 @@ export default function FinancialIntelligencePlatform() {
   const deferredQuery = useDeferredValue(query);
 
   const recordAudit = (event) => {
-    setAudit((events) => [`09:49 — ${event}`, ...events]);
+    const stamp = new Date().toTimeString().slice(0, 5);
+    setAudit((events) => [`${stamp} — ${event}`, ...events]);
     logAuditEventApi(event);
+  };
+
+  const openAuditLedger = async () => {
+    setAuditOpen(true);
+    setAuditLoading(true);
+    setAuditError("");
+    try {
+      const entries = await fetchAuditEventsApi();
+      if (Array.isArray(entries)) {
+        setAudit(
+          entries.map((item) => {
+            if (typeof item === "string") return item;
+            const stamp = item.timestamp ? String(item.timestamp).slice(11, 16) : "";
+            return stamp ? `${stamp} — ${item.event}` : String(item.event || "");
+          }).filter(Boolean)
+        );
+      }
+    } catch (err) {
+      setAuditError(err instanceof Error ? err.message : "Unable to load audit ledger from API");
+    } finally {
+      setAuditLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -204,17 +233,18 @@ export default function FinancialIntelligencePlatform() {
   const traceTarget = selected.type === "entity" ? selected.value : selectedObject?.target;
   const trace = traceMode ? findDirectedPath(visibleTransactions, traceOrigin, traceTarget) : { nodeIds: [], edgeIds: [] };
 
-  const addToCase = () => {
-    if (activeCase.itemIds.includes(selected.value)) return;
+  const addToCase = (explicitItemId) => {
+    const targetId = typeof explicitItemId === "string" && explicitItemId ? explicitItemId : selected.value;
+    if (!targetId || activeCase.itemIds.includes(targetId)) return;
     const updatedCase = {
       ...activeCase,
-      itemIds: [...activeCase.itemIds, selected.value],
+      itemIds: [...activeCase.itemIds, targetId],
       transactions: activeCase.transactions + 1,
       updated: "just now",
     };
     setCaseItems((items) => items.map((item) => (item.id === activeCaseId ? updatedCase : item)));
     syncCaseApi(updatedCase);
-    recordAudit(`${selected.value} added to ${activeCaseId}`);
+    recordAudit(`${targetId} added to ${activeCaseId}`);
   };
 
   const flagForReview = () => {
@@ -397,24 +427,23 @@ export default function FinancialIntelligencePlatform() {
 
   const handleBloombergCommand = (code) => {
     recordAudit(`executed Bloomberg function: ${code}`);
-    if (code === "ALLQ" || code === "BLOT" || code === "OMST" || code === "VAR" || code === "NEWS") {
-      setActiveTab("terminal");
-    } else if (code === "WIRP" || code === "CORP") {
-      setActiveTab("liquidity");
-      setLiquiditySubView("macro");
-    } else if (code === "CBRT") {
-      setActiveTab("liquidity");
-      setLiquiditySubView("centralbanks");
-    } else if (code === "RAIL") {
-      setActiveTab("liquidity");
-      setLiquiditySubView("rails");
-    } else if (code === "FXFA") {
-      setActiveTab("liquidity");
-      setLiquiditySubView("converter");
-    } else if (code === "AML") {
-      setActiveTab("investigate");
-    } else if (code === "OPEN_PALETTE") {
+    if (code === "OPEN_PALETTE") {
       setCommandPaletteOpen(true);
+      return;
+    }
+    const route = resolveBloombergCommandRoute(code);
+    if (!route) return;
+    if (route.tab === "terminal") {
+      setActiveTab("terminal");
+      if (route.subView) setTerminalDeskLayout(route.subView);
+    } else if (route.tab === "liquidity") {
+      setActiveTab("liquidity");
+      if (route.subView) setLiquiditySubView(route.subView);
+    } else if (route.tab === "investigate") {
+      setActiveTab("investigate");
+      setRelationshipWorkspace(route.subView || "flows");
+    } else if (route.tab === "help") {
+      setHelpOpen(true);
     }
   };
 
@@ -440,7 +469,7 @@ export default function FinancialIntelligencePlatform() {
             Macro & Liquidity
           </button>
           <button
-            className={activeTab === "investigate" ? "active" : ""}
+            className={activeTab === "investigate" && relationshipWorkspace === "companies" ? "active" : ""}
             onClick={() => {
               setActiveTab("investigate");
               setRelationshipWorkspace("companies");
@@ -449,14 +478,15 @@ export default function FinancialIntelligencePlatform() {
             Relationship Intelligence
           </button>
           <button
-            className={activeTab === "cases" ? "active" : ""}
+            className={activeTab === "investigate" && relationshipWorkspace === "flows" ? "active" : ""}
             onClick={() => {
               setActiveTab("investigate");
+              setRelationshipWorkspace("flows");
             }}
           >
-            Casework <b>03</b>
+            Casework <b>{String(caseItems.length).padStart(2, "0")}</b>
           </button>
-          <button onClick={() => setAuditOpen(true)}>Audit Ledger</button>
+          <button onClick={openAuditLedger}>Audit Ledger</button>
           <button
             className="cmd-k-trigger"
             onClick={() => setCommandPaletteOpen(true)}
@@ -513,13 +543,25 @@ export default function FinancialIntelligencePlatform() {
         <TerminalWorkspace
           externalSymbol={focusedSymbol}
           focusedDossier={focusedEntityDossier}
+          onClearDossier={() => setFocusedEntityDossier(null)}
+          externalDeskLayout={terminalDeskLayout}
+          onDeskLayoutChange={setTerminalDeskLayout}
           onSelectSymbol={(sym) => setFocusedSymbol(sym)}
           onFilterEntity={(entityId) => {
+            const matchedEntity = entities.find(
+              (item) => item.id === entityId || item.id.toLowerCase() === String(entityId || "").toLowerCase()
+            );
+            if (!matchedEntity && import.meta.env?.DEV) {
+              console.warn(`[onFilterEntity] Unresolved entity id: ${entityId}`);
+            }
             setActiveTab("investigate");
-            setQuery(entityId);
-            setSelected({ type: "entity", value: entityId });
-            setTraceOrigin(entityId);
-            recordAudit(`inspected entity ${entityId} from live news feed wire`);
+            setRelationshipWorkspace("flows");
+            setQuery(matchedEntity ? matchedEntity.id : String(entityId || ""));
+            if (matchedEntity) {
+              setSelected({ type: "entity", value: matchedEntity.id });
+              setTraceOrigin(matchedEntity.id);
+            }
+            recordAudit(`inspected entity ${matchedEntity ? matchedEntity.id : entityId} from live news feed wire`);
           }}
         />
       )}
@@ -778,8 +820,12 @@ export default function FinancialIntelligencePlatform() {
 
                 <div className="graph-stat">
                   <span>EXPOSURE</span>
-                  <strong>$258.7M</strong>
-                  <small>LAST 24 HOURS</small>
+                  <strong>
+                    ${(
+                      visibleTransactions.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0) / 1_000_000
+                    ).toFixed(1)}M
+                  </strong>
+                  <small>FILTERED SCOPE</small>
                 </div>
               </div>
 
@@ -990,7 +1036,11 @@ export default function FinancialIntelligencePlatform() {
                     <span>
                       {inspectItem?.kind} · {inspectItem?.country}
                     </span>
-                    <button className="secondary" onClick={() => select({ type: "entity", value: inspectItem?.id })}>
+                    <button
+                      className="secondary"
+                      disabled={!inspectItem?.id}
+                      onClick={() => inspectItem?.id && select({ type: "entity", value: inspectItem.id })}
+                    >
                       Inspect entity →
                     </button>
                     {inspectItem?.id && (
@@ -1064,7 +1114,9 @@ export default function FinancialIntelligencePlatform() {
                 </small>
               </button>
             ))}
-            <button className="case-more">View all cases →</button>
+            <button className="case-more" onClick={() => setAllCasesOpen(true)}>
+              View all cases →
+            </button>
           </section>
           </>
           )}
@@ -1085,17 +1137,84 @@ export default function FinancialIntelligencePlatform() {
               </button>
             </header>
             <p>Events are retained in-session in chronological order. A production API persists this stream to immutable storage.</p>
+            {auditLoading && <p style={{ color: "#64dcb1" }}>Loading audit ledger from API…</p>}
+            {auditError && <p style={{ color: "#ff8995" }}>API unavailable ({auditError}) — showing in-session ledger.</p>}
             <div className="audit-exports">
               <button onClick={() => exportAudit("json")}>Export JSON</button>
               <button onClick={() => exportAudit("csv")}>Export CSV</button>
             </div>
             <ol>
-              {audit.map((event, index) => (
-                <li key={`${event}-${index}`}>
-                  <b>{String(audit.length - index).padStart(3, "0")}</b>
-                  {event}
-                </li>
+              {audit.length === 0 ? (
+                <li>No audit events recorded.</li>
+              ) : (
+                audit.map((event, index) => (
+                  <li key={`${event}-${index}`}>
+                    <b>{String(audit.length - index).padStart(3, "0")}</b>
+                    {event}
+                  </li>
+                ))
+              )}
+            </ol>
+          </section>
+        </div>
+      )}
+
+      {/* ALL CASES OVERLAY */}
+      {allCasesOpen && (
+        <div className="audit-overlay" role="dialog" aria-modal="true" aria-label="All investigation cases">
+          <section className="audit-panel">
+            <header>
+              <div>
+                <span className="eyebrow">CASEWORK QUEUE</span>
+                <h2>All Investigation Cases ({caseItems.length})</h2>
+              </div>
+              <button onClick={() => setAllCasesOpen(false)} aria-label="Close all cases">
+                ×
+              </button>
+            </header>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "12px" }}>
+              {caseItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveCaseId(item.id);
+                    setActiveTab("investigate");
+                    setRelationshipWorkspace("flows");
+                    setAllCasesOpen(false);
+                    recordAudit(`opened ${item.id} from case directory`);
+                  }}
+                  className={`case-card ${activeCaseId === item.id ? "selected-case" : ""}`}
+                  style={{ textAlign: "left", width: "100%" }}
+                >
+                  <span className={`severity ${item.severity.toLowerCase()}`} /> <b>{item.id}</b>{" "}
+                  <strong>{item.title}</strong>
+                  <small style={{ display: "block", marginTop: "4px" }}>
+                    {item.status} · {item.transactions} transactions · {item.updated}
+                  </small>
+                </button>
               ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* HELP / SHORTCUTS OVERLAY */}
+      {helpOpen && (
+        <div className="audit-overlay" role="dialog" aria-modal="true" aria-label="Terminal keyboard shortcuts">
+          <section className="audit-panel">
+            <header>
+              <div>
+                <span className="eyebrow">WORLD MONEY TERMINAL</span>
+                <h2>Keyboard Shortcuts & Command Guide</h2>
+              </div>
+              <button onClick={() => setHelpOpen(false)} aria-label="Close help">
+                ×
+              </button>
+            </header>
+            <ol>
+              <li><b>Cmd/Ctrl + K</b> Open Bloomberg Command Palette (↑↓ to select, Enter to execute)</li>
+              <li><b>Cmd/Ctrl + F</b> Focus Super Search bar (Ticker, Entity, LEI)</li>
+              <li><b>Esc</b> Close active modal or dropdown</li>
             </ol>
           </section>
         </div>

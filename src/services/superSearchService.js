@@ -25,8 +25,6 @@ const TICKER_ENTITY_MAP = {
   UBS: "GSIB-UBS-CH",
   BLK: "AM-BLK-US",
   VAN: "AM-VAN-US",
-  SPY: "AM-BLK-US",
-  QQQ: "AM-VAN-US",
   "BTC/USD": "REG-US-0018",
   "EUR/USD": "CB-ECB-EU",
   "GBP/USD": "CB-BOE-UK",
@@ -72,7 +70,7 @@ export function getSearchSuggestions(query = "") {
         id: ent.id,
         title: ent.name,
         subtitle: `${ent.category || ent.type} · ${ent.countryCode || ent.country} · ${ent.rating || "N/A"}`,
-        symbol: Object.keys(TICKER_ENTITY_MAP).find((k) => TICKER_ENTITY_MAP[k] === ent.id) || "SPY",
+        symbol: Object.keys(TICKER_ENTITY_MAP).find((k) => TICKER_ENTITY_MAP[k] === ent.id && tickers[k]) || null,
       });
     }
   });
@@ -98,8 +96,8 @@ export function resolveEntityDossier(query = "SPY") {
     if (matchedEntity) entityId = matchedEntity.id;
   }
 
-  // Live Market Data
-  const tick = tickers[symbol] || tickers["SPY"] || { price: 580.25, changePct: 0.45, bid: 580.20, ask: 580.30, high: 582.00, low: 578.50, volume: 45000000 };
+  // Live Market Data (never silently fall back to another ticker's quote)
+  const tick = tickers[symbol] || null;
 
   // Counterparty Relationships & Clearing Edges
   const allTx = getTransactions();
@@ -114,12 +112,12 @@ export function resolveEntityDossier(query = "SPY") {
   );
 
   // Risk & VaR Metrics
-  const mockPosition = [{ symbol, units: 100, entryPrice: tick.price, currentPrice: tick.price, side: "BUY" }];
+  const mockPosition = tick ? [{ symbol, units: 100, entryPrice: tick.price, currentPrice: tick.price, side: "BUY" }] : [];
   const varProfile = calculatePortfolioVaR(mockPosition, 100000);
 
   return {
     query: cleanQ,
-    symbol,
+    symbol: tick ? symbol : null,
     entity: matchedEntity || {
       id: entityId,
       name: `${cleanQ} Global Asset`,
@@ -133,16 +131,29 @@ export function resolveEntityDossier(query = "SPY") {
       swiftBic: "CHASUS33",
       status: "ACTIVE",
     },
-    market: {
-      price: tick.price,
-      changePct: tick.changePct,
-      bid: tick.bid,
-      ask: tick.ask,
-      spread: tick.spread || 0.05,
-      high: tick.high || tick.price * 1.01,
-      low: tick.low || tick.price * 0.99,
-      volume: tick.volume || 1000000,
-    },
+    market: tick
+      ? {
+          price: tick.price,
+          changePct: tick.changePct,
+          bid: tick.bid,
+          ask: tick.ask,
+          spread: tick.spread || 0.05,
+          high: tick.high || tick.price * 1.01,
+          low: tick.low || tick.price * 0.99,
+          volume: tick.volume || 1000000,
+          unavailable: false,
+        }
+      : {
+          price: null,
+          changePct: null,
+          bid: null,
+          ask: null,
+          spread: null,
+          high: null,
+          low: null,
+          volume: null,
+          unavailable: true,
+        },
     counterparties: relationships,
     news: relevantNews.length > 0 ? relevantNews : allNews.slice(0, 4),
     risk: {

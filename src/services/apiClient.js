@@ -63,3 +63,9 @@ export async function logAuditEventApi(eventText) {
     // silently degrade to in-memory audit log
   }
 }
+
+export async function fetchAuditEventsApi() {
+  const res = await fetch(`${API_BASE}/api/audit`, { signal: AbortSignal.timeout(2000) });
+  if (!res.ok) throw new Error(`Audit API error (${res.status})`);
+  return await res.json();
+}

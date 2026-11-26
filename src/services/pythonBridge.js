@@ -177,6 +177,8 @@ class PythonBridge {
       const type = (params.model_type || params.modelType || "garch").toLowerCase();
       if (type.includes("kalman")) {
         return {
+          modelCode: "kalman",
+          modelLabel: "Kalman Filter",
           model_name: "Kalman Filter",
           modelType: "Kalman Filter",
           model_type: "Kalman Filter",
@@ -189,6 +191,8 @@ class PythonBridge {
       }
       if (type.includes("cointegrat") || type.includes("adf")) {
         return {
+          modelCode: "cointegration",
+          modelLabel: "Engle-Granger Cointegration Test",
           model_name: "Engle-Granger Cointegration Test",
           modelType: "Engle-Granger Cointegration Test",
           model_type: "Engle-Granger Cointegration Test",
@@ -202,6 +206,8 @@ class PythonBridge {
       }
       if (type.includes("ml") || type.includes("regime")) {
         return {
+          modelCode: "ml_regime",
+          modelLabel: "ML Regime Classification Blueprint",
           model_name: "ML Regime Classification Blueprint",
           modelType: "ML Regime Classification Blueprint",
           model_type: "ML Regime Classification Blueprint",
@@ -213,6 +219,8 @@ class PythonBridge {
       }
       if (type.includes("hmm")) {
         return {
+          modelCode: "hmm",
+          modelLabel: "Hidden Markov Model",
           model_name: "Hidden Markov Model",
           modelType: "Hidden Markov Model",
           model_type: "Hidden Markov Model",
@@ -221,6 +229,8 @@ class PythonBridge {
         };
       }
       return {
+        modelCode: "garch",
+        modelLabel: "GARCH(1,1)",
         model_name: "GARCH(1,1)",
         modelType: "GARCH(1,1)",
         model_type: "GARCH(1,1)",

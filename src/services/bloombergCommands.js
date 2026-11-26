@@ -20,3 +20,26 @@ export const BLOOMBERG_COMMANDS = [
   { code: "NEWS", name: "Live Financial News Wire & Entity Feeds", category: "News", shortcut: "N" },
   { code: "HELP", name: "Terminal Keyboard Shortcuts & Guide", category: "System", shortcut: "H" },
 ];
+
+export const BLOOMBERG_COMMAND_ROUTES = {
+  ALLQ: { tab: "terminal", subView: "trading" },
+  DES: { tab: "terminal", subView: "graph" },
+  WIRP: { tab: "liquidity", subView: "macro" },
+  BLOT: { tab: "terminal", subView: "trading" },
+  OMST: { tab: "terminal", subView: "trading" },
+  FXFA: { tab: "terminal", subView: "risk" },
+  VAR: { tab: "terminal", subView: "risk" },
+  CBRT: { tab: "liquidity", subView: "centralbanks" },
+  RAIL: { tab: "liquidity", subView: "rails" },
+  AML: { tab: "investigate", subView: "flows" },
+  GRPH: { tab: "terminal", subView: "graph" },
+  IDE: { tab: "terminal", subView: "ide" },
+  QUAN: { tab: "terminal", subView: "ide" },
+  CORP: { tab: "liquidity", subView: "macro" },
+  NEWS: { tab: "terminal", subView: "news" },
+  HELP: { tab: "help", subView: "shortcuts" },
+};
+
+export function resolveBloombergCommandRoute(code) {
+  return BLOOMBERG_COMMAND_ROUTES[code] || null;
+}

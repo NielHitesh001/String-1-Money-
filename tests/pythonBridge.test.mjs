@@ -72,6 +72,18 @@ test("pythonBridge trains local quantitative model (ML Regime Blueprint)", async
   assert.ok(result.rocAucScore > 0.70);
 });
 
+test("pythonBridge trains local quantitative model (3-State HMM) with stable modelCode", async () => {
+  const result = await pythonBridge.call("train_model", {
+    model_type: "hmm",
+    symbol: "EUR/USD",
+  });
+
+  assert.equal(result.modelCode, "hmm");
+  assert.equal(result.modelLabel, "Hidden Markov Model");
+  assert.ok(result.currentState);
+  assert.ok(typeof result.regimeConfidence === "number");
+});
+
 test.after(() => {
   pythonBridge.terminate();
 });

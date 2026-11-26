@@ -181,6 +181,18 @@ export default function EntityGraph() {
     }
   }, []);
 
+  useEffect(() => {
+    const graph = graphRef.current;
+    if (!graph) return;
+    graph.d3Force("charge")?.strength(-graphSettings.repelForce);
+    graph.d3Force("link")?.distance(graphSettings.linkDistance);
+    if (layoutMode === "force") {
+      graph.d3Force("x", forceX(0).strength(graphSettings.centerForce));
+      graph.d3Force("y", forceY(0).strength(graphSettings.centerForce));
+    }
+    graph.d3ReheatSimulation();
+  }, [graphSettings.centerForce, graphSettings.repelForce, graphSettings.linkDistance, layoutMode]);
+
   const handleLayoutChange = (mode) => {
     setLayoutMode(mode);
     if (!graphRef.current) return;
@@ -356,8 +368,9 @@ export default function EntityGraph() {
             context.arc(node.x, node.y, radius, 0, 2 * Math.PI);
             context.fill();
 
-            // Label
-            if (globalScale > 1.2 || isSelected || isHovered || (neighborSets.nodes.size > 0 && isHighlighted)) {
+            // Label (respects textFade threshold: higher textFade reveals labels at lower zoom)
+            const zoomThreshold = 0.4 + (1 - graphSettings.textFade) * 1.8;
+            if (globalScale > zoomThreshold || isSelected || isHovered || (neighborSets.nodes.size > 0 && isHighlighted)) {
               const fontSize = Math.max(8, 11 / globalScale);
               context.font = `600 ${fontSize}px "DM Mono", monospace`;
               context.fillStyle = isHighlighted ? "#f0fdf4" : "#4b5c56";

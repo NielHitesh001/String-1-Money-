@@ -5,7 +5,8 @@
   "type": "module",
   "main": "main.cjs",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "vite --host 127.0.0.1 --strictPort",
+    "dev:corpgraph": "PYTHONPATH=corpgraph python3 -m uvicorn corpgraph.api.main:app --host 127.0.0.1 --port ${CORPGRAPH_PORT:-8080} --reload",
     "build": "vite build",
     "preview": "vite preview",
     "server": "node src/server/server.mjs",

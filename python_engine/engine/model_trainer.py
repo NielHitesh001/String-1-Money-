@@ -31,6 +31,8 @@ class ModelTrainer:
         if key == "garch":
             vol_forecast = garch_forecast(returns)
             return {
+                "modelCode": key,
+                "modelLabel": displayName,
                 "model_name": displayName,
                 "modelType": displayName,
                 "model_type": displayName,
@@ -47,6 +49,8 @@ class ModelTrainer:
             latest_filtered = filtered[-1] if filtered else closes[-1]
             drift = round((latest_filtered - closes[0]) / max(1, len(closes)), 4)
             return {
+                "modelCode": key,
+                "modelLabel": displayName,
                 "model_name": displayName,
                 "modelType": displayName,
                 "model_type": displayName,
@@ -62,6 +66,8 @@ class ModelTrainer:
             spread = [closes[i] - (closes[0] * (1.0 + 0.0005 * i)) for i in range(len(closes))]
             adf_res = adf_stationarity_test(spread)
             return {
+                "modelCode": key,
+                "modelLabel": displayName,
                 "model_name": displayName,
                 "modelType": displayName,
                 "model_type": displayName,
@@ -77,6 +83,8 @@ class ModelTrainer:
         elif key == "ml_regime":
             matrix_res = regime_feature_matrix(candles)
             return {
+                "modelCode": key,
+                "modelLabel": displayName,
                 "model_name": displayName,
                 "modelType": displayName,
                 "model_type": displayName,
@@ -94,6 +102,8 @@ class ModelTrainer:
 
         elif key == "hmm":
             return {
+                "modelCode": key,
+                "modelLabel": displayName,
                 "model_name": displayName,
                 "modelType": displayName,
                 "model_type": displayName,
@@ -109,6 +119,8 @@ class ModelTrainer:
 
         elif key == "lstm":
             return {
+                "modelCode": key,
+                "modelLabel": displayName,
                 "model_name": displayName,
                 "modelType": displayName,
                 "model_type": displayName,
@@ -121,6 +133,8 @@ class ModelTrainer:
 
         elif key == "autoencoder":
             return {
+                "modelCode": key,
+                "modelLabel": displayName,
                 "model_name": displayName,
                 "modelType": displayName,
                 "model_type": displayName,

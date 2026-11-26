@@ -3,6 +3,7 @@ import { forceCollide } from "d3-force";
 import ForceGraph2D from "react-force-graph-2d";
 
 const API_ROOT = "/corpgraph/api";
+const CORPGRAPH_TARGET = import.meta.env.VITE_CORPGRAPH_URL || "http://127.0.0.1:8080";
 const nodeColors = {
   Company: "#43d7ad",
   HoldingCompany: "#39bdf8",
@@ -66,7 +67,12 @@ export default function CompanyNetworkPanel({ onAudit }) {
     try {
       const suffix = relationship ? `&relationship_type=${encodeURIComponent(relationship)}` : "";
       const response = await fetch(`${API_ROOT}/company/${encodeURIComponent(entityId)}/relationships?depth=${depth}&limit=150${suffix}`);
-      if (!response.ok) throw new Error(`Company graph unavailable (${response.status})`);
+      if (!response.ok) {
+        if (response.status === 404 || response.status >= 500) {
+          throw new Error(`CorpGraph API not running at ${CORPGRAPH_TARGET} (HTTP ${response.status})`);
+        }
+        throw new Error(`Company graph unavailable (${response.status})`);
+      }
       const payload = await response.json();
       setNetwork(payload);
       centerIdRef.current = payload.center?.entity_id || entityId;
@@ -75,7 +81,7 @@ export default function CompanyNetworkPanel({ onAudit }) {
       onAuditRef.current?.(`opened corporate network ${entityId}`);
       setTimeout(() => graphRef.current?.zoomToFit(500, 70), 120);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Company graph unavailable");
+      setError(reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`);
     } finally {
       setLoading(false);
     }
@@ -87,15 +93,24 @@ export default function CompanyNetworkPanel({ onAudit }) {
       if (query.trim().length < 2) return setResults([]);
       try {
         const response = await fetch(`${API_ROOT}/search?q=${encodeURIComponent(query.trim())}&limit=8`, { signal: controller.signal });
-        if (!response.ok) throw new Error(`Search unavailable (${response.status})`);
+        if (!response.ok) {
+          if (response.status === 404 || response.status >= 500) {
+            throw new Error(`CorpGraph API not running at ${CORPGRAPH_TARGET} (HTTP ${response.status})`);
+          }
+          throw new Error(`Search unavailable (${response.status})`);
+        }
         const payload = await response.json();
         setResults(payload);
+        setError("");
         if (!hasAutoOpenedRef.current && payload[0]) {
           hasAutoOpenedRef.current = true;
           openCompany(payload[0].entity_id);
         }
       } catch (reason) {
-        if (reason?.name !== "AbortError") setError(reason instanceof Error ? reason.message : "Search unavailable");
+        if (reason?.name !== "AbortError") {
+          const message = reason instanceof Error ? reason.message : "Search unavailable";
+          setError(message.includes("CorpGraph API") ? message : `CorpGraph API not running at ${CORPGRAPH_TARGET} (${message})`);
+        }
       }
     }, 220);
     return () => {
@@ -114,10 +129,15 @@ export default function CompanyNetworkPanel({ onAudit }) {
     setMasterLoading(true);
     try {
       const response = await fetch(`${API_ROOT}/companies?limit=1000`);
-      if (!response.ok) throw new Error(`Security master unavailable (${response.status})`);
+      if (!response.ok) {
+        if (response.status === 404 || response.status >= 500) {
+          throw new Error(`CorpGraph API not running at ${CORPGRAPH_TARGET} (HTTP ${response.status})`);
+        }
+        throw new Error(`Security master unavailable (${response.status})`);
+      }
       setMasterCompanies(await response.json());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Security master unavailable");
+      setError(reason instanceof Error ? reason.message : `CorpGraph API not running at ${CORPGRAPH_TARGET}`);
     } finally {
       setMasterLoading(false);
     }
@@ -220,7 +240,16 @@ export default function CompanyNetworkPanel({ onAudit }) {
       <div className="company-network-body">
         <div ref={stageRef} className="company-network-stage">
           {loading && <div className="company-network-loading">QUERYING CORPORATE GRAPH…</div>}
-          {error && <div className="company-network-error">{error}</div>}
+          {error && (
+            <div className="company-network-error" role="status">
+              <strong>{error}</strong>
+              {!network && (
+                <div style={{ marginTop: "4px", opacity: 0.85 }}>
+                  Start the CorpGraph service with <code>npm run dev:corpgraph</code> (or set <code>VITE_CORPGRAPH_URL</code>).
+                </div>
+              )}
+            </div>
+          )}
           <ForceGraph2D
             ref={graphRef}
             width={dimensions.width}

@@ -202,12 +202,18 @@ export default function SuperSearchBar({ onSelectEntity, onSelectSymbol }) {
           }}
         >
           <span style={{ color: "#8da49c" }}>FOCUSED:</span>
-          <strong style={{ color: "#64dcb1" }}>{activeDossier.symbol}</strong>
-          <span style={{ color: "#f0fdf4" }}>${activeDossier.market.price.toFixed(2)}</span>
-          <span style={{ color: activeDossier.market.changePct >= 0 ? "#52d6aa" : "#ff5b6e" }}>
-            {activeDossier.market.changePct >= 0 ? "+" : ""}{activeDossier.market.changePct}%
-          </span>
-          <span style={{ color: "#fbbf24" }}>[{activeDossier.entity.rating || "AAA"}]</span>
+          <strong style={{ color: "#64dcb1" }}>{activeDossier.symbol || activeDossier.entity?.id || activeDossier.query}</strong>
+          {activeDossier.market?.price != null ? (
+            <>
+              <span style={{ color: "#f0fdf4" }}>${activeDossier.market.price.toFixed(2)}</span>
+              <span style={{ color: activeDossier.market.changePct >= 0 ? "#52d6aa" : "#ff5b6e" }}>
+                {activeDossier.market.changePct >= 0 ? "+" : ""}{activeDossier.market.changePct}%
+              </span>
+            </>
+          ) : (
+            <span style={{ color: "#8da49c" }}>Price unavailable</span>
+          )}
+          <span style={{ color: "#fbbf24" }}>[{activeDossier.entity?.rating || "N/A"}]</span>
           <button
             onClick={() => setActiveDossier(null)}
             style={{ background: "none", border: "none", color: "#6e8a7f", cursor: "pointer", fontSize: "11px", padding: 0 }}

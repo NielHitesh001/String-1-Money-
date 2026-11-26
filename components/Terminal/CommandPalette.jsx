@@ -7,21 +7,6 @@ export default function CommandPalette({ isOpen, onClose, onExecuteCommand }) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (isOpen) onClose();
-        else onExecuteCommand("OPEN_PALETTE");
-      }
-      if (e.key === "Escape" && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose, onExecuteCommand]);
-
   const filteredCommands = useMemo(() => {
     if (!query) return BLOOMBERG_COMMANDS;
     const q = query.toLowerCase();
@@ -37,6 +22,39 @@ export default function CommandPalette({ isOpen, onClose, onExecuteCommand }) {
     onExecuteCommand(cmd.code);
     onClose();
   };
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (isOpen) onClose();
+        else onExecuteCommand("OPEN_PALETTE");
+        return;
+      }
+      if (!isOpen) return;
+      if (e.key === "Escape") {
+        onClose();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (filteredCommands.length > 0) {
+          setSelectedIndex((prev) => (prev + 1) % filteredCommands.length);
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (filteredCommands.length > 0) {
+          setSelectedIndex((prev) => (prev - 1 + filteredCommands.length) % filteredCommands.length);
+        }
+      } else if (e.key === "Enter") {
+        const activeCmd = filteredCommands[selectedIndex];
+        if (activeCmd) {
+          e.preventDefault();
+          handleSelect(activeCmd);
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose, onExecuteCommand, filteredCommands, selectedIndex]);
 
   if (!isOpen) return null;
 

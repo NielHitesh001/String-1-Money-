@@ -4,7 +4,7 @@
  * Server-side ingestion logic lives in src/server/newsIngestion.mjs
  */
 
-export const INITIAL_NEWS_ITEMS = [
+const RAW_NEWS_ITEMS = [
   {
     id: "NWS-001",
     timestamp: "08:42",
@@ -117,6 +117,41 @@ export const INITIAL_NEWS_ITEMS = [
   },
 ];
 
+const SENTIMENT_VALUES = new Set(["BULLISH", "BEARISH", "NEUTRAL"]);
+
+function deriveSentiment(item) {
+  const raw = typeof item?.sentiment === "string" ? item.sentiment.trim().toUpperCase() : "";
+  if (SENTIMENT_VALUES.has(raw)) return raw;
+  if (item?.flag || item?.urgency === "CRITICAL") return "BEARISH";
+  const text = `${item?.headline || ""} ${item?.summary || ""}`.toLowerCase();
+  if (/\b(cuts|surges|approval|achieves|raises|growth|bullish)\b/.test(text)) return "BULLISH";
+  if (/\b(grey-lists|weakness|falls|losses|deteriorating|risk|bearish)\b/.test(text)) return "BEARISH";
+  return "NEUTRAL";
+}
+
+/**
+ * Normalizes any news item shape into the contract expected by LiveNewsFeed.
+ */
+export function normalizeNewsItem(item = {}) {
+  return {
+    ...item,
+    id: item.id || `NWS-${Math.random().toString(36).slice(2, 8)}`,
+    timestamp: item.timestamp || "—",
+    category: item.category || "Market Wire",
+    headline: item.headline || "Untitled event",
+    summary: item.summary || "",
+    source: item.source || "Wire",
+    entities: Array.isArray(item.entities) ? item.entities : [],
+    sentiment: deriveSentiment(item),
+  };
+}
+
+export function normalizeNewsItems(items) {
+  return Array.isArray(items) ? items.map(normalizeNewsItem) : [];
+}
+
+export const INITIAL_NEWS_ITEMS = normalizeNewsItems(RAW_NEWS_ITEMS);
+
 /**
  * Client-safe fetch wrapper — pulls live news from the backend if available,
  * otherwise returns the static seed data above.
@@ -125,7 +160,8 @@ export async function fetchLiveNews() {
   try {
     const res = await fetch("/api/v1/news");
     if (!res.ok) throw new Error("Server unavailable");
-    return await res.json();
+    const data = await res.json();
+    return normalizeNewsItems(data);
   } catch {
     return INITIAL_NEWS_ITEMS;
   }

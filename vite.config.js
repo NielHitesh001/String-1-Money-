@@ -28,7 +28,7 @@ export default defineConfig({
         changeOrigin: true,
       },
       "/corpgraph": {
-        target: "http://127.0.0.1:8080",
+        target: process.env.VITE_CORPGRAPH_URL || process.env.CORPGRAPH_API_URL || "http://127.0.0.1:8080",
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/corpgraph/, ""),
       },

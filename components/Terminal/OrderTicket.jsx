@@ -3,24 +3,30 @@ import { wsMarketManager } from "../../src/services/wsManager.js";
 import { routeOrderSubmission } from "../../src/services/orderRouting.js";
 import { liveGuardrails } from "../../src/services/liveExecutionGuardrails.js";
 
-export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }) {
-  const [symbol, setSymbol] = useState("EUR/USD");
+export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000, selectedSymbol }) {
+  const [symbol, setSymbol] = useState(selectedSymbol || "EUR/USD");
   const [side, setSide] = useState("BUY"); // "BUY" | "SELL"
   const [orderType, setOrderType] = useState("MARKET"); // "MARKET" | "LIMIT" | "STOP"
   const [brokerVenue, setBrokerVenue] = useState("alpaca_paper"); // "alpaca_paper" | "internal_sim"
   const [amountUsd, setAmountUsd] = useState(50000);
   const [leverage, setLeverage] = useState(5);
-  const [limitPrice, setLimitPrice] = useState(1.0873);
+  const [limitPrice, setLimitPrice] = useState("1.0873");
   const [executionMessage, setExecutionMessage] = useState(null);
   const [guardrailStatus, setGuardrailStatus] = useState(() => liveGuardrails.getStatus());
 
   const [currentTick, setCurrentTick] = useState(() => wsMarketManager.getTicker(symbol) || { last: 1.0873, bid: 1.0872, ask: 1.0874, decimals: 4 });
 
   useEffect(() => {
+    if (selectedSymbol && selectedSymbol !== symbol) {
+      setSymbol(selectedSymbol);
+    }
+  }, [selectedSymbol]);
+
+  useEffect(() => {
     const t = wsMarketManager.getTicker(symbol);
     if (t) {
       setCurrentTick(t);
-      setLimitPrice(t.last);
+      setLimitPrice(String(t.last));
     }
     const unsubscribe = wsMarketManager.subscribeSymbol(symbol, (tick) => {
       setCurrentTick(tick);
@@ -28,10 +34,16 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
     return () => unsubscribe();
   }, [symbol]);
 
+  const parsedTargetPrice = Number(limitPrice);
+  const isPriceValid = orderType === "MARKET" || (Number.isFinite(parsedTargetPrice) && parsedTargetPrice > 0);
+
   const executionPrice = useMemo(() => {
-    if (orderType === "LIMIT") return Number(limitPrice);
+    if (orderType === "LIMIT" && Number.isFinite(parsedTargetPrice) && parsedTargetPrice > 0) {
+      return parsedTargetPrice;
+    }
+    // STOP uses market-on-trigger at current simulated bid/ask
     return side === "BUY" ? currentTick.ask : currentTick.bid;
-  }, [orderType, limitPrice, side, currentTick]);
+  }, [orderType, parsedTargetPrice, side, currentTick]);
 
   const units = useMemo(() => {
     if (executionPrice <= 0) return 0;
@@ -54,12 +66,22 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
 
+    if (!isPriceValid) {
+      setExecutionMessage({
+        status: "REJECTED",
+        text: `Invalid ${orderType === "LIMIT" ? "limit" : "stop trigger"} price. Enter a positive number.`,
+      });
+      return;
+    }
+
     const orderPayload = {
       id: `ORD-${Date.now().toString().slice(-6)}`,
       symbol,
       side,
       type: orderType,
       executionPrice,
+      limitPrice: orderType === "LIMIT" ? parsedTargetPrice : undefined,
+      stopPrice: orderType === "STOP" ? parsedTargetPrice : undefined,
       units,
       notional: amountUsd,
       margin: requiredMargin,
@@ -195,6 +217,32 @@ export default function OrderTicket({ onExecuteOrder, accountBalance = 1000000 }
             </div>
           </div>
         </div>
+
+        {/* Conditional Limit / Stop Price Input */}
+        {orderType !== "MARKET" && (
+          <div className="form-row">
+            <div className="label-with-val">
+              <label>{orderType === "LIMIT" ? "LIMIT PRICE" : "STOP TRIGGER PRICE (MARKET-ON-TRIGGER)"}</label>
+              <span>{orderType === "STOP" ? "Triggers Market Paper Fill" : "Limit Price"}</span>
+            </div>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              aria-label={orderType === "LIMIT" ? "Limit price" : "Stop trigger price"}
+              value={limitPrice}
+              onChange={(e) => setLimitPrice(e.target.value)}
+              style={{
+                background: "#060a08",
+                border: `1px solid ${isPriceValid ? "#1a2c24" : "#ff5b6e"}`,
+                color: "#f0fdf4",
+                padding: "5px 8px",
+                borderRadius: "3px",
+                fontSize: "12px",
+              }}
+            />
+          </div>
+        )}
 
         {/* Notional Amount & Quick Sizing */}
         <div className="form-row">

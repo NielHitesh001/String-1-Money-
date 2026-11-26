@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { INITIAL_NEWS_ITEMS } from "../../src/services/newsService.js";
+import { INITIAL_NEWS_ITEMS, normalizeNewsItem } from "../../src/services/newsService.js";
 
 export default function LiveNewsFeed({ onFilterEntity }) {
-  const [news, setNews] = useState(INITIAL_NEWS_ITEMS);
+  const [news] = useState(() => INITIAL_NEWS_ITEMS.map(normalizeNewsItem));
   const [filterQuery, setFilterQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
 
@@ -57,17 +57,19 @@ export default function LiveNewsFeed({ onFilterEntity }) {
 
       {/* News Stream List */}
       <div className="news-items-list">
-        {filteredNews.map((item) => {
-          const isBullish = item.sentiment === "BULLISH";
-          const isBearish = item.sentiment === "BEARISH";
+        {filteredNews.map((rawItem) => {
+          const item = normalizeNewsItem(rawItem);
+          const sentiment = (item.sentiment ?? "NEUTRAL").toUpperCase();
+          const isBullish = sentiment === "BULLISH";
+          const isBearish = sentiment === "BEARISH";
           return (
             <article key={item.id} className="news-item-row">
               <div className="news-meta-top">
                 <span className="news-timestamp">{item.timestamp}</span>
                 <span className="news-source">{item.source}</span>
                 {item.breaking && <span className="breaking-tag">⚡ BREAKING</span>}
-                <span className={`sentiment-badge ${item.sentiment.toLowerCase()}`}>
-                  {isBullish ? "▲ " : isBearish ? "▼ " : "● "}{item.sentiment}
+                <span className={`sentiment-badge ${sentiment.toLowerCase()}`}>
+                  {isBullish ? "▲ " : isBearish ? "▼ " : "● "}{sentiment}
                 </span>
               </div>
 

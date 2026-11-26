@@ -8,8 +8,21 @@ import LiveNewsFeed from "./LiveNewsFeed.jsx";
 import InstitutionalEntityBrowser from "./InstitutionalEntityBrowser.jsx";
 import StrategyIDETab from "./StrategyIDETab.jsx";
 
-export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, externalSymbol, focusedDossier }) {
-  const [deskLayout, setDeskLayout] = useState("trading"); // "trading" | "risk" | "news" | "graph" | "ide"
+export default function TerminalWorkspace({
+  onSelectSymbol,
+  onFilterEntity,
+  externalSymbol,
+  focusedDossier,
+  onClearDossier,
+  externalDeskLayout,
+  onDeskLayoutChange,
+}) {
+  const [internalDeskLayout, setInternalDeskLayout] = useState("trading"); // "trading" | "risk" | "news" | "graph" | "ide"
+  const deskLayout = externalDeskLayout || internalDeskLayout;
+  const setDeskLayout = (nextLayout) => {
+    setInternalDeskLayout(nextLayout);
+    if (onDeskLayoutChange) onDeskLayoutChange(nextLayout);
+  };
   const [selectedSymbol, setSelectedSymbol] = useState(externalSymbol || "EUR/USD");
   const [positions, setPositions] = useState(INITIAL_PORTFOLIO_POSITIONS);
   const [accountBalance, setAccountBalance] = useState(1000000);
@@ -87,6 +100,50 @@ export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, exte
         </div>
       </div>
 
+      {focusedDossier && (
+        <div
+          className="focused-dossier-strip"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            padding: "6px 12px",
+            marginBottom: "8px",
+            background: "#0c1511",
+            border: "1px solid #284437",
+            borderRadius: "4px",
+            fontSize: "11px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <span style={{ color: "#64dcb1", fontWeight: "bold" }}>FOCUSED DOSSIER:</span>
+            <strong style={{ color: "#f0fdf4" }}>{focusedDossier.entity?.name || focusedDossier.query}</strong>
+            <code style={{ color: "#8da49c" }}>{focusedDossier.entity?.id}</code>
+            <span>{focusedDossier.entity?.countryCode || "—"}</span>
+            <span style={{ color: "#fbbf24" }}>Rating: {focusedDossier.entity?.rating || "N/A"}</span>
+            <span>
+              Market:{" "}
+              {focusedDossier.market?.price != null
+                ? `$${focusedDossier.market.price.toFixed(2)} (${focusedDossier.market.changePct >= 0 ? "+" : ""}${focusedDossier.market.changePct}%)`
+                : "Price unavailable"}
+            </span>
+            <span style={{ color: focusedDossier.risk?.riskLevel === "HIGH" ? "#ff5b6e" : "#52d6aa" }}>
+              Risk: {focusedDossier.risk?.riskLevel || "MODERATE"}
+            </span>
+          </div>
+          {onClearDossier && (
+            <button
+              type="button"
+              onClick={onClearDossier}
+              style={{ background: "none", border: "1px solid #284437", color: "#8da49c", borderRadius: "3px", padding: "2px 6px", cursor: "pointer" }}
+            >
+              Clear ×
+            </button>
+          )}
+        </div>
+      )}
+
       {/* DESK 1: PAPER-ONLY MARKET & MACRO DESK */}
       {deskLayout === "trading" && (
         <div className="trading-desk-grid">
@@ -99,6 +156,7 @@ export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, exte
               <OrderTicket
                 onExecuteOrder={handleExecuteOrder}
                 accountBalance={accountBalance}
+                selectedSymbol={selectedSymbol}
               />
             </div>
           </div>
@@ -154,7 +212,7 @@ export default function TerminalWorkspace({ onSelectSymbol, onFilterEntity, exte
         <div style={{ padding: "0", height: "calc(100vh - 180px)", minHeight: "650px" }}>
           <InstitutionalEntityBrowser
             onSelectEntity={(entity) => {
-              if (onFilterEntity) onFilterEntity(entity.name);
+              if (onFilterEntity && entity?.id) onFilterEntity(entity.id);
             }}
           />
         </div>

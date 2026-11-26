@@ -1,7 +1,14 @@
 import React from "react";
 
 export const ModelDiagnostics = ({ modelResults, onTrainModel, isRunning = false }) => {
-  const modelType = modelResults?.modelType || modelResults?.model_name || "Kalman Filter";
+  const modelCode = (modelResults?.modelCode || "").toLowerCase();
+  const modelLabel = modelResults?.modelLabel || modelResults?.model_name || modelResults?.modelType || "Kalman Filter";
+  const modelKey = modelCode || (modelResults?.modelType || modelLabel).toLowerCase();
+  const isGarch = modelKey === "garch" || modelKey.includes("garch");
+  const isKalman = modelKey === "kalman" || modelKey.includes("kalman");
+  const isCointegration = modelKey === "cointegration" || modelKey.includes("cointegrat");
+  const isMlRegime = modelKey === "ml_regime" || modelKey.includes("ml");
+  const isHmm = modelKey === "hmm" || modelKey.includes("hidden markov");
   const params = modelResults?.parameters || {};
   const diagnostics = modelResults?.diagnostics || {};
 
@@ -11,7 +18,7 @@ export const ModelDiagnostics = ({ modelResults, onTrainModel, isRunning = false
       <div style={{ background: "#090f0c", border: "1px solid #1b2f25", borderRadius: "4px", padding: "10px 12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
           <span style={{ color: "#64dcb1", fontSize: "11px", fontWeight: "bold" }}>
-            🧠 {modelType}
+            🧠 {modelLabel}
           </span>
           <span
             style={{
@@ -29,7 +36,7 @@ export const ModelDiagnostics = ({ modelResults, onTrainModel, isRunning = false
         </div>
 
         {/* Dynamic Metric Display based on Model Type */}
-        {modelType.toLowerCase().includes("garch") && (
+        {isGarch && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "10px", color: "#f0fdf4" }}>
             <div style={{ background: "#060a08", padding: "6px 8px", borderRadius: "3px", border: "1px solid #14221b" }}>
               <div style={{ color: "#6e8a7f", fontSize: "8.5px" }}>ANNUALIZED VOL FORECAST</div>
@@ -58,7 +65,7 @@ export const ModelDiagnostics = ({ modelResults, onTrainModel, isRunning = false
           </div>
         )}
 
-        {modelType.toLowerCase().includes("kalman") && (
+        {isKalman && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "10px", color: "#f0fdf4" }}>
             <div style={{ background: "#060a08", padding: "6px 8px", borderRadius: "3px", border: "1px solid #14221b" }}>
               <div style={{ color: "#6e8a7f", fontSize: "8.5px" }}>DRIFT VELOCITY</div>
@@ -87,7 +94,7 @@ export const ModelDiagnostics = ({ modelResults, onTrainModel, isRunning = false
           </div>
         )}
 
-        {modelType.toLowerCase().includes("cointegrat") && (
+        {isCointegration && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "10px", color: "#f0fdf4" }}>
             <div style={{ background: "#060a08", padding: "6px 8px", borderRadius: "3px", border: "1px solid #14221b" }}>
               <div style={{ color: "#6e8a7f", fontSize: "8.5px" }}>ADF T-STATISTIC (vs -2.88)</div>
@@ -116,7 +123,7 @@ export const ModelDiagnostics = ({ modelResults, onTrainModel, isRunning = false
           </div>
         )}
 
-        {modelType.toLowerCase().includes("ml") && (
+        {isMlRegime && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "10px", color: "#f0fdf4" }}>
             <div style={{ background: "#060a08", padding: "6px 8px", borderRadius: "3px", border: "1px solid #14221b" }}>
               <div style={{ color: "#6e8a7f", fontSize: "8.5px" }}>PREDICTED REGIME</div>
@@ -142,7 +149,7 @@ export const ModelDiagnostics = ({ modelResults, onTrainModel, isRunning = false
           </div>
         )}
 
-        {modelType.toLowerCase().includes("hmm") && (
+        {isHmm && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "10px", color: "#f0fdf4" }}>
             <div style={{ background: "#060a08", padding: "6px 8px", borderRadius: "3px", border: "1px solid #14221b" }}>
               <div style={{ color: "#6e8a7f", fontSize: "8.5px" }}>CURRENT HIDDEN STATE</div>
